@@ -38,7 +38,7 @@ Out of scope: CLI argument parsing, MCP tool definitions, and deep crawl strateg
 |------|------|---------|
 | `crawler/__init__.py` | file | Package entrypoint and public API for crawling. |
 | `crawler/auth.py` | file | Storage-state path and JSON-object validation shared by all crawl surfaces. |
-| `crawler/browser_setup.py` | file | Chromium installation and concurrent/repeated-loop protection. |
+| `crawler/browser_setup.py` | file | Chromium installation and browser configuration (remote CDP, Patchright stealth, proxy); concurrent/repeated-loop protection. |
 | `crawler/session_capture.py` | file | Isolated browser login capture and existing-context CDP export. |
 
 ## Key Symbols

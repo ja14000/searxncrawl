@@ -15,6 +15,9 @@ on machines without internet access where browsers are provisioned separately.
 With ``SEARXNCRAWL_CDP_URL`` set, crawls connect to a remote or existing
 Chromium over CDP instead of launching a local browser (see
 :func:`build_browser_config`); the automatic install is skipped in that mode.
+
+Set ``SEARXNCRAWL_PROXY`` to route crawl traffic through an HTTP, HTTPS or
+SOCKS5 proxy (see :func:`proxy_from_env`).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from crawl4ai import BrowserConfig, UndetectedAdapter
+from crawl4ai import BrowserConfig, ProxyConfig, UndetectedAdapter
 from crawl4ai.async_crawler_strategy import AsyncPlaywrightCrawlerStrategy
 from crawl4ai.async_logger import AsyncLogger
 
@@ -36,6 +39,7 @@ AUTO_INSTALL_ENV = "PLAYWRIGHT_AUTO_INSTALL"
 CDP_URL_ENV = "SEARXNCRAWL_CDP_URL"
 STEALTH_ENV = "SEARXNCRAWL_STEALTH"
 UNDETECTED_ENV = "SEARXNCRAWL_UNDETECTED"
+PROXY_ENV = "SEARXNCRAWL_PROXY"
 _FALSY = {"0", "false", "no", "off"}
 
 def _install_module() -> str:
@@ -64,7 +68,7 @@ _ensured = False
 
 
 class BrowserSetupError(RuntimeError):
-    """Raised when Chromium cannot be installed automatically."""
+    """Raised when browser setup fails (bad configuration or failed install)."""
 
 
 def auto_install_enabled() -> bool:
@@ -79,6 +83,28 @@ def cdp_url_from_env() -> str | None:
     whitespace-only values count as unset.
     """
     return os.getenv(CDP_URL_ENV, "").strip() or None
+
+
+def proxy_from_env() -> ProxyConfig | None:
+    """Return the crawl proxy from ``SEARXNCRAWL_PROXY``, or None.
+
+    Accepts the formats understood by :meth:`crawl4ai.ProxyConfig.from_string`:
+    ``http://ip:port``, ``http://user:pass@ip:port``, ``socks5://ip:port``
+    and ``ip:port:user:pass``. Whitespace-only values count as unset.
+
+    Note: Chromium does not support authenticated SOCKS5; use an HTTP proxy
+    when credentials are required.
+
+    Raises:
+        BrowserSetupError: If the value cannot be parsed.
+    """
+    value = os.getenv(PROXY_ENV, "").strip()
+    if not value:
+        return None
+    try:
+        return ProxyConfig.from_string(value)
+    except ValueError as exc:
+        raise BrowserSetupError(f"Invalid {PROXY_ENV} value {value!r}: {exc}") from exc
 
 
 def _env_flag(name: str) -> bool:
@@ -115,8 +141,14 @@ def build_browser_config(
     subprocesses. ``SEARXNCRAWL_STEALTH`` keeps WebGL launch flags enabled
     for local launches (disabled-GPU flags are a headless fingerprint) and,
     with :func:`build_crawler_kwargs`, routes crawls through Patchright.
-    Returns None when there is nothing to configure, which keeps Crawl4AI's
-    defaults (launching a local browser).
+    ``SEARXNCRAWL_PROXY`` (see :func:`proxy_from_env`) routes crawl traffic
+    through a proxy; when it carries credentials the persistent-context
+    launch path is forced, the only local path that can authenticate (it is
+    applied even over a caller-supplied ``use_persistent_context=False``).
+    With ``SEARXNCRAWL_CDP_URL`` set the proxy is ignored — the remote
+    browser owns its own egress — and a warning is logged. Returns None when
+    there is nothing to configure, which keeps Crawl4AI's defaults (launching
+    a local browser).
     """
     kwargs: dict[str, Any] = {}
     cdp_url = cdp_url_from_env()
@@ -128,6 +160,23 @@ def build_browser_config(
     if storage_state:
         kwargs["storage_state"] = storage_state
     kwargs.update(extra)
+    proxy = proxy_from_env()
+    if proxy:
+        if cdp_url:
+            LOGGER.warning(
+                "%s is ignored while %s is set: the remote browser owns its "
+                "own egress. Configure the proxy on the browser side instead.",
+                PROXY_ENV,
+                CDP_URL_ENV,
+            )
+        else:
+            kwargs["proxy_config"] = proxy
+            if proxy.username or proxy.password:
+                # Chromium's --proxy-server flag cannot carry credentials;
+                # the persistent-context launch path passes proxy
+                # user/password to Playwright natively. Each launch gets a
+                # fresh temporary profile, so this adds no cross-crawl state.
+                kwargs["use_persistent_context"] = True
     return BrowserConfig(**kwargs) if kwargs else None
 
 

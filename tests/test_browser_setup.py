@@ -304,3 +304,62 @@ async def test_failed_install_hint_matches_active_driver(
         await browser_setup.ensure_chromium()
 
     assert "patchright install chromium" in str(excinfo.value)
+
+
+def test_proxy_env_parses_into_browser_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "http://1.2.3.4:8080")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.proxy_config.server == "http://1.2.3.4:8080"
+    assert config.proxy_config.username is None
+    assert config.use_persistent_context is False
+
+
+def test_proxy_with_credentials_forces_persistent_context(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chromium's --proxy-server flag cannot carry credentials; only the
+    persistent-context launch path authenticates, even over an explicit
+    caller-supplied use_persistent_context=False."""
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "http://user:pass@1.2.3.4:8080")
+
+    config = browser_setup.build_browser_config(use_persistent_context=False)
+
+    assert config.proxy_config.username == "user"
+    assert config.proxy_config.password == "pass"
+    assert config.use_persistent_context is True
+
+
+def test_socks5_proxy_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "socks5://1.2.3.4:1080")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.proxy_config.server == "socks5://1.2.3.4:1080"
+    assert config.use_persistent_context is False
+
+
+def test_proxy_ignored_with_warning_under_cdp(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", "http://browser:9222")
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "http://1.2.3.4:8080")
+
+    with caplog.at_level("WARNING", logger="crawler.browser_setup"):
+        config = browser_setup.build_browser_config()
+
+    assert config.cdp_url == "http://browser:9222"
+    assert config.proxy_config is None
+    assert "SEARXNCRAWL_PROXY is ignored" in caplog.text
+
+
+def test_invalid_proxy_raises_browser_setup_error(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "not-a-proxy")
+
+    with pytest.raises(
+        browser_setup.BrowserSetupError, match="Invalid SEARXNCRAWL_PROXY"
+    ):
+        browser_setup.build_browser_config()
