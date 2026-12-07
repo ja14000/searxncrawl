@@ -143,3 +143,42 @@ async def test_crawl_page_async_routes_to_remote_cdp(
 
     assert captured["config"].cdp_url == "http://browser:9222"
     assert captured["config"].cdp_cleanup_on_close is True
+
+
+@pytest.mark.asyncio
+async def test_crawl_page_async_uses_undetected_strategy(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    """SEARXNCRAWL_UNDETECTED injects the UndetectedAdapter strategy."""
+    from crawl4ai import UndetectedAdapter
+
+    captured: dict = {}
+
+    class DummyCrawler:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def arun(self, url, config):
+            return [SimpleNamespace(url=url)]
+
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "true")
+    monkeypatch.setenv("CRAWL4_AI_BASE_DIRECTORY", str(tmp_path))
+    monkeypatch.setattr(crawler, "AsyncWebCrawler", DummyCrawler)
+    monkeypatch.setattr(
+        crawler,
+        "build_document_from_result",
+        lambda result, *, dedup_mode="exact": SimpleNamespace(
+            status="success", request_url=result.url
+        ),
+    )
+
+    await crawler.crawl_page_async("https://example.com")
+
+    assert isinstance(captured["crawler_strategy"].adapter, UndetectedAdapter)
+    assert captured["config"] is captured["crawler_strategy"].browser_config

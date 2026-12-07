@@ -16,7 +16,7 @@ from crawl4ai.deep_crawling.bfs_strategy import FilterChain
 from crawl4ai.deep_crawling.dfs_strategy import DFSDeepCrawlStrategy
 from crawl4ai.deep_crawling.filters import DomainFilter
 
-from .browser_setup import build_browser_config, ensure_chromium
+from .browser_setup import build_browser_config, build_crawler_kwargs, ensure_chromium
 from .builder import build_document_from_result
 from .page_hooks import install_reload_hook
 from .auth import AuthInput, resolve_auth
@@ -137,7 +137,7 @@ async def crawl_site_async(
     )
 
     await ensure_chromium()
-    async with AsyncWebCrawler(config=browser_cfg) as crawler:
+    async with AsyncWebCrawler(**build_crawler_kwargs(browser_cfg)) as crawler:
         if wants_page_reload(config):
             install_reload_hook(crawler)
         try:

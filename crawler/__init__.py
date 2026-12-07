@@ -52,7 +52,7 @@ from .config import (
 )
 from .document import CrawledDocument, Reference
 from .session_capture import CaptureResult, capture_session, capture_session_async
-from .browser_setup import build_browser_config, ensure_chromium
+from .browser_setup import build_browser_config, build_crawler_kwargs, ensure_chromium
 from .page_hooks import install_reload_hook
 from .site import SiteCrawlResult, crawl_site_async as _crawl_site_async
 
@@ -135,22 +135,13 @@ async def crawl_page_async(
     await ensure_chromium()
 
     try:
-        if browser_cfg is None:
-            async with AsyncWebCrawler() as crawler:
-                if wants_page_reload(run_config):
-                    install_reload_hook(crawler)
-                container = await asyncio.wait_for(
-                    crawler.arun(url=url, config=run_config),
-                    timeout=effective_timeout,
-                )
-        else:
-            async with AsyncWebCrawler(config=browser_cfg) as crawler:
-                if wants_page_reload(run_config):
-                    install_reload_hook(crawler)
-                container = await asyncio.wait_for(
-                    crawler.arun(url=url, config=run_config),
-                    timeout=effective_timeout,
-                )
+        async with AsyncWebCrawler(**build_crawler_kwargs(browser_cfg)) as crawler:
+            if wants_page_reload(run_config):
+                install_reload_hook(crawler)
+            container = await asyncio.wait_for(
+                crawler.arun(url=url, config=run_config),
+                timeout=effective_timeout,
+            )
     except TimeoutError:
         elapsed = time.monotonic() - start
         LOGGER.warning("Timeout crawling %s after %.1fs", url, elapsed)

@@ -17,6 +17,7 @@ def _clear_search_provider_env(monkeypatch: pytest.MonkeyPatch) -> None:
     or route crawls to a remote browser."""
     for name in (
         "YDC_API_KEY", "SEARXNG_URL", "SEARXNG_USERNAME", "SEARXNG_PASSWORD",
-        "SEARXNG_EXTRA_HEADERS", "SEARXNCRAWL_CDP_URL",
+        "SEARXNG_EXTRA_HEADERS", "SEARXNCRAWL_CDP_URL", "SEARXNCRAWL_STEALTH",
+        "SEARXNCRAWL_UNDETECTED", "CRAWL4_AI_BASE_DIRECTORY",
     ):
         monkeypatch.delenv(name, raising=False)

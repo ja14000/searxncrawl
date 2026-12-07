@@ -214,3 +214,54 @@ async def test_ensure_chromium_skipped_when_cdp_url_set(fake_exec, monkeypatch) 
     await browser_setup.ensure_chromium()
 
     assert fake_exec.calls == []
+
+
+def test_stealth_and_undetected_env_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_STEALTH", raising=False)
+    monkeypatch.delenv("SEARXNCRAWL_UNDETECTED", raising=False)
+    assert browser_setup.stealth_enabled() is False
+    assert browser_setup.undetected_enabled() is False
+
+    monkeypatch.setenv("SEARXNCRAWL_STEALTH", " true ")
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "0")
+    assert browser_setup.stealth_enabled() is True
+    assert browser_setup.undetected_enabled() is False
+
+
+def test_build_browser_config_stealth_flag(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CDP_URL", raising=False)
+    monkeypatch.setenv("SEARXNCRAWL_STEALTH", "true")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.enable_stealth is True
+
+
+def test_build_crawler_kwargs_plain(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_UNDETECTED", raising=False)
+
+    assert browser_setup.build_crawler_kwargs(None) == {}
+
+    cfg = browser_setup.build_browser_config(storage_state="/tmp/state.json")
+    assert browser_setup.build_crawler_kwargs(cfg) == {"config": cfg}
+
+
+def test_build_crawler_kwargs_undetected(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from crawl4ai import UndetectedAdapter
+
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "true")
+    # crawl4ai 0.9.x ignores stealth with the undetected adapter; the flag is
+    # dropped instead of silently doing nothing.
+    monkeypatch.setenv("SEARXNCRAWL_STEALTH", "true")
+    monkeypatch.setenv("CRAWL4_AI_BASE_DIRECTORY", str(tmp_path))
+
+    kwargs = browser_setup.build_crawler_kwargs(None)
+
+    strategy = kwargs["crawler_strategy"]
+    assert isinstance(strategy.adapter, UndetectedAdapter)
+    assert strategy.browser_manager.use_undetected is True
+    assert kwargs["config"].enable_stealth is False
+    assert kwargs["config"] is strategy.browser_config
+    assert kwargs["logger"] is not None
