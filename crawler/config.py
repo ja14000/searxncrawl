@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import os
 import weakref
 from dataclasses import dataclass, field
 from importlib.metadata import version
@@ -250,6 +251,33 @@ def _shadow_dom_kwargs() -> dict:
     return {}
 
 
+CRAWL_RETRIES_ENV = "SEARXNCRAWL_CRAWL_RETRIES"
+DEFAULT_CRAWL_RETRIES = 2
+
+
+def crawl_retries_from_env() -> int:
+    """Return the extra crawl attempts for transient failures.
+
+    Crawl4AI defaults to zero retries, so a single blip — ``ERR_ABORTED``, a
+    connection reset, an HTTP/2 GOAWAY — fails the whole crawl. The value
+    also feeds crawl4ai's anti-bot retry count. Unparseable or negative
+    values fall back to the default; ``0`` restores crawl4ai's fail-fast.
+    """
+    raw = os.getenv(CRAWL_RETRIES_ENV, "").strip()
+    if not raw:
+        return DEFAULT_CRAWL_RETRIES
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        LOGGER.warning(
+            "Invalid %s value %r; using default %d",
+            CRAWL_RETRIES_ENV,
+            raw,
+            DEFAULT_CRAWL_RETRIES,
+        )
+        return DEFAULT_CRAWL_RETRIES
+
+
 def build_markdown_run_config(
     overrides: Optional[RunConfigOverrides] = None,
 ) -> CrawlerRunConfig:
@@ -258,6 +286,7 @@ def build_markdown_run_config(
     config = CrawlerRunConfig(
         verbose=False,
         semaphore_count=1,
+        max_retries=crawl_retries_from_env(),
         page_timeout=30000,
         delay_before_return_html=0.5,
         mean_delay=0.5,
@@ -289,6 +318,7 @@ def build_discovery_run_config(
     config = CrawlerRunConfig(
         verbose=False,
         semaphore_count=1,
+        max_retries=crawl_retries_from_env(),
         wait_until="domcontentloaded",
         page_timeout=30000,
         delay_before_return_html=2.0,

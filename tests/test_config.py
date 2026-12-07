@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+
+from crawler import config as config_module
 from crawler.config import build_discovery_run_config, build_markdown_run_config
 
 
@@ -44,3 +47,38 @@ def test_markdown_generator_keeps_highlighted_code_punctuation() -> None:
     assert "<details>\n  <summary>Details</summary>\n</details>" in result.fit_markdown
     assert "<br>" in result.fit_markdown
     assert "<hr>" in result.fit_markdown
+
+
+def test_crawl_retries_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CRAWL_RETRIES", raising=False)
+
+    assert config_module.crawl_retries_from_env() == config_module.DEFAULT_CRAWL_RETRIES
+
+
+def test_crawl_retries_env_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_RETRIES", "5")
+    assert config_module.crawl_retries_from_env() == 5
+
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_RETRIES", "0")
+    assert config_module.crawl_retries_from_env() == 0
+
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_RETRIES", "-3")
+    assert config_module.crawl_retries_from_env() == 0
+
+
+def test_crawl_retries_invalid_falls_back(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_RETRIES", "abc")
+
+    with caplog.at_level("WARNING", logger="crawler.config"):
+        assert config_module.crawl_retries_from_env() == config_module.DEFAULT_CRAWL_RETRIES
+
+    assert "SEARXNCRAWL_CRAWL_RETRIES" in caplog.text
+
+
+def test_run_configs_carry_max_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_RETRIES", "4")
+
+    assert config_module.build_markdown_run_config().max_retries == 4
+    assert config_module.build_discovery_run_config().max_retries == 4
