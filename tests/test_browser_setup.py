@@ -363,3 +363,32 @@ def test_invalid_proxy_raises_browser_setup_error(
         browser_setup.BrowserSetupError, match="Invalid SEARXNCRAWL_PROXY"
     ):
         browser_setup.build_browser_config()
+
+
+def test_socks5h_normalized_to_socks5(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chromium rejects socks5h:// but its socks5:// already resolves DNS
+    remotely, so the schemes are equivalent and must not fail at launch."""
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "socks5h://1.2.3.4:1080")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.proxy_config.server == "socks5://1.2.3.4:1080"
+
+
+def test_socks_with_credentials_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chromium cannot authenticate SOCKS; fail at config time, not launch."""
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "socks5h://user:pass@1.2.3.4:1080")
+
+    with pytest.raises(
+        browser_setup.BrowserSetupError, match="cannot authenticate SOCKS"
+    ):
+        browser_setup.build_browser_config()
+
+
+def test_socks5_without_credentials_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_PROXY", "socks5://1.2.3.4:1080")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.proxy_config.server == "socks5://1.2.3.4:1080"
+    assert config.use_persistent_context is False

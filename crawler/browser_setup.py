@@ -92,19 +92,40 @@ def proxy_from_env() -> ProxyConfig | None:
     ``http://ip:port``, ``http://user:pass@ip:port``, ``socks5://ip:port``
     and ``ip:port:user:pass``. Whitespace-only values count as unset.
 
-    Note: Chromium does not support authenticated SOCKS5; use an HTTP proxy
-    when credentials are required.
+    ``socks5h://`` is accepted and normalized to ``socks5://``: Chromium
+    rejects the ``socks5h`` scheme outright (``ERR_NO_SUPPORTED_PROXIES``),
+    but its ``socks5://`` already resolves DNS remotely — the proxy receives
+    the hostname, not an IP — so the schemes are equivalent here.
+
+    SOCKS proxies with credentials are rejected: Chromium cannot authenticate
+    SOCKS4/SOCKS5 (Playwright fails the launch with
+    "Browser does not support socks5 proxy authentication"); use an HTTP
+    proxy when credentials are required.
 
     Raises:
-        BrowserSetupError: If the value cannot be parsed.
+        BrowserSetupError: If the value cannot be parsed, or pairs SOCKS
+            credentials Chromium cannot use.
     """
     value = os.getenv(PROXY_ENV, "").strip()
     if not value:
         return None
     try:
-        return ProxyConfig.from_string(value)
+        proxy = ProxyConfig.from_string(value)
     except ValueError as exc:
         raise BrowserSetupError(f"Invalid {PROXY_ENV} value {value!r}: {exc}") from exc
+    server = proxy.server.lower()
+    if server.startswith("socks5h://"):
+        proxy.server = "socks5://" + proxy.server[len("socks5h://"):]
+        server = "socks5://"
+    if server.startswith(("socks4://", "socks5://")) and (
+        proxy.username or proxy.password
+    ):
+        raise BrowserSetupError(
+            f"{PROXY_ENV}: Chromium cannot authenticate SOCKS proxies; "
+            "use an HTTP proxy with credentials or an unauthenticated SOCKS "
+            "proxy (e.g. IP-allowlisted)"
+        )
+    return proxy
 
 
 def _env_flag(name: str) -> bool:
