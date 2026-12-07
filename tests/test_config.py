@@ -82,3 +82,32 @@ def test_run_configs_carry_max_retries(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert config_module.build_markdown_run_config().max_retries == 4
     assert config_module.build_discovery_run_config().max_retries == 4
+
+
+def test_crawl_concurrency_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CRAWL_CONCURRENCY", raising=False)
+
+    assert config_module.crawl_concurrency_from_env() == config_module.DEFAULT_CRAWL_CONCURRENCY
+
+
+def test_crawl_concurrency_env_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "1")
+    assert config_module.crawl_concurrency_from_env() == 1
+
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "5")
+    assert config_module.crawl_concurrency_from_env() == 5
+
+    # Below 1 would deadlock the batch; clamp instead.
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "0")
+    assert config_module.crawl_concurrency_from_env() == 1
+
+
+def test_crawl_concurrency_invalid_falls_back(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "abc")
+
+    with caplog.at_level("WARNING", logger="crawler.config"):
+        assert config_module.crawl_concurrency_from_env() == config_module.DEFAULT_CRAWL_CONCURRENCY
+
+    assert "SEARXNCRAWL_CRAWL_CONCURRENCY" in caplog.text

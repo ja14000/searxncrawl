@@ -34,6 +34,7 @@ docker compose up --build
 | `SEARXNCRAWL_UNDETECTED`    | (unset)                   | Alias for `SEARXNCRAWL_STEALTH`: also routes crawls through Patchright |
 | `SEARXNCRAWL_PROXY`         | (unset)                   | Route crawl traffic through an HTTP/HTTPS/SOCKS5 proxy (e.g. `http://user:pass@proxy:8080` or `socks5://proxy:1080`). Credentials force the persistent-context launch path — the only local path that can authenticate. Chromium cannot authenticate SOCKS; `socks5h://` is accepted and treated as `socks5://` (Chromium's SOCKS5 already uses remote DNS). Ignored with `SEARXNCRAWL_CDP_URL`: set the proxy on the browser side instead |
 | `SEARXNCRAWL_CRAWL_RETRIES` | `2`                       | Extra attempts for transient crawl failures (`ERR_ABORTED`, connection resets, HTTP/2 GOAWAY). Crawl4AI defaults to zero retries — a single blip fails the crawl. `0` restores fail-fast |
+| `SEARXNCRAWL_CRAWL_CONCURRENCY` | `2`                   | Maximum concurrent page crawls for batch crawling (crawl tool, search content fetching). Each concurrent crawl holds a Chromium instance — lower to `1` on memory-constrained hosts or against sites that reset concurrent connections |
 | `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION` | `false` in locked FastMCP 4.1.3 | Set `true` to enable request-time Host/Origin checks |
 | `FASTMCP_HTTP_ALLOWED_HOSTS` | (FastMCP defaults) | JSON list of trusted HTTP Host headers when protection is enabled, for example `["mcp.example.com"]` |
 

@@ -48,6 +48,7 @@ from .auth import AuthConfig, AuthInput, resolve_auth
 from .config import (
     RunConfigOverrides,
     build_markdown_run_config,
+    crawl_concurrency_from_env,
     wants_page_reload,
 )
 from .document import CrawledDocument, Reference
@@ -208,7 +209,7 @@ async def crawl_pages_async(
     urls: List[str],
     *,
     config: Optional[CrawlerRunConfig] = None,
-    concurrency: int = 3,
+    concurrency: Optional[int] = None,
     dedup_mode: str = "exact",
     auth: Optional[AuthInput] = None,
     timeout: float | None = None,
@@ -219,7 +220,8 @@ async def crawl_pages_async(
     Args:
         urls: List of URLs to crawl.
         config: Optional CrawlerRunConfig for advanced customization.
-        concurrency: Maximum number of concurrent crawls.
+        concurrency: Maximum number of concurrent crawls. Defaults to
+            ``SEARXNCRAWL_CRAWL_CONCURRENCY`` (default 2).
         timeout: Per-URL timeout in seconds. Uses default when None.
 
     Returns:
@@ -230,7 +232,10 @@ async def crawl_pages_async(
     run_config = config or build_markdown_run_config()
     effective_timeout = timeout if timeout is not None else DEFAULT_PAGE_TIMEOUT
     resolved_auth = resolve_auth(auth)
-    semaphore = asyncio.Semaphore(concurrency)
+    effective_concurrency = (
+        concurrency if concurrency is not None else crawl_concurrency_from_env()
+    )
+    semaphore = asyncio.Semaphore(effective_concurrency)
 
     async def crawl_one(url: str) -> CrawledDocument:
         async with semaphore:

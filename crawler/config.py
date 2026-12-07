@@ -278,6 +278,34 @@ def crawl_retries_from_env() -> int:
         return DEFAULT_CRAWL_RETRIES
 
 
+CRAWL_CONCURRENCY_ENV = "SEARXNCRAWL_CRAWL_CONCURRENCY"
+DEFAULT_CRAWL_CONCURRENCY = 2
+
+
+def crawl_concurrency_from_env() -> int:
+    """Return the maximum number of concurrent page crawls for batch crawls.
+
+    Each concurrent crawl holds a Chromium instance, so the batch default
+    trades memory and tolerance for per-site connection bursts against
+    speed. Lower it (e.g. to 1) on memory-constrained hosts or against
+    sites that reset concurrent connections. Values below 1 are clamped;
+    unparseable values fall back to the default.
+    """
+    raw = os.getenv(CRAWL_CONCURRENCY_ENV, "").strip()
+    if not raw:
+        return DEFAULT_CRAWL_CONCURRENCY
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        LOGGER.warning(
+            "Invalid %s value %r; using default %d",
+            CRAWL_CONCURRENCY_ENV,
+            raw,
+            DEFAULT_CRAWL_CONCURRENCY,
+        )
+        return DEFAULT_CRAWL_CONCURRENCY
+
+
 def build_markdown_run_config(
     overrides: Optional[RunConfigOverrides] = None,
 ) -> CrawlerRunConfig:

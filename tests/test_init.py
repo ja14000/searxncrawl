@@ -182,3 +182,41 @@ async def test_crawl_page_async_uses_undetected_strategy(
 
     assert isinstance(captured["crawler_strategy"].adapter, UndetectedAdapter)
     assert captured["config"] is captured["crawler_strategy"].browser_config
+
+
+@pytest.mark.asyncio
+async def test_crawl_pages_async_concurrency_from_env(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Batch concurrency follows SEARXNCRAWL_CRAWL_CONCURRENCY when unset."""
+    import asyncio
+
+    import crawler as crawler_module
+    from crawler.document import CrawledDocument
+
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "1")
+    state = {"active": 0, "max": 0}
+
+    async def fake_crawl(url: str, **kwargs) -> CrawledDocument:
+        state["active"] += 1
+        state["max"] = max(state["max"], state["active"])
+        await asyncio.sleep(0.05)
+        state["active"] -= 1
+        return CrawledDocument(
+            request_url=url, final_url=url, status="success", markdown="x"
+        )
+
+    monkeypatch.setattr(crawler_module, "crawl_page_async", fake_crawl)
+    urls = [f"https://example.com/{i}" for i in range(4)]
+
+    docs = await crawler_module.crawl_pages_async(urls, timeout=5)
+
+    assert len(docs) == 4
+    assert state["max"] == 1, "concurrency=1 must serialize batch crawls"
+
+    monkeypatch.setenv("SEARXNCRAWL_CRAWL_CONCURRENCY", "4")
+    state.update(active=0, max=0)
+
+    docs = await crawler_module.crawl_pages_async(urls, timeout=5)
+
+    assert state["max"] == 4, "concurrency=4 must run batch crawls in parallel"
