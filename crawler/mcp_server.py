@@ -239,7 +239,6 @@ def _format_output(
 async def crawl(
     urls: List[str],
     output_format: str = "markdown",
-    concurrency: Optional[int] = None,
     timeout: int = 15,
     remove_links: bool = False,
     dedup_mode: str = "exact",
@@ -253,7 +252,6 @@ async def crawl(
         output_format: 'markdown' (default) or 'json'
             - markdown: Clean concatenated markdown with URL headers and timestamps
             - json: Full JSON with metadata, references, and statistics
-        concurrency: Maximum concurrent crawls (default: SEARXNCRAWL_CRAWL_CONCURRENCY or 2)
         timeout: Per-URL timeout in seconds (default: 15, must be >= 1)
         remove_links: Remove all links from the markdown output (default: false)
         dedup_mode: Markdown dedup mode - "exact" (default) or "off"
@@ -279,8 +277,6 @@ async def crawl(
 
     if timeout < 1:
         raise ValueError("timeout must be >= 1")
-    if concurrency is not None and concurrency < 1:
-        raise ValueError("concurrency must be >= 1")
 
     # Validate output format
     try:
@@ -310,7 +306,6 @@ async def crawl(
     else:
         docs = await crawl_pages_async(
             urls,
-            concurrency=concurrency,
             dedup_mode=dedup_mode,
             auth=auth,
             timeout=timeout,

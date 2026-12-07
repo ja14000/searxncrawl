@@ -35,7 +35,7 @@ async def test_mcp_crawl_forwards_dedup_mode(monkeypatch: pytest.MonkeyPatch) ->
         return _doc()
 
     async def fake_crawl_pages_async(
-        urls, *, concurrency=3, dedup_mode="exact", auth=None, timeout=None
+        urls, *, dedup_mode="exact", auth=None, timeout=None
     ):
         return [_doc() for _ in urls]
 
@@ -99,7 +99,7 @@ async def test_mcp_json_output_includes_builder_guardrail_metadata(
         return _doc(metadata=metadata)
 
     async def fake_crawl_pages_async(
-        urls, *, concurrency=3, dedup_mode="exact", auth=None, timeout=None
+        urls, *, dedup_mode="exact", auth=None, timeout=None
     ):
         return [_doc(metadata=metadata) for _ in urls]
 
@@ -126,7 +126,7 @@ async def test_mcp_crawl_auth_error_propagates_from_resolver(
         raise ValueError("Auth storage_state file not found: /tmp/missing.json")
 
     async def fake_crawl_pages_async(
-        urls, *, concurrency=3, dedup_mode="exact", auth=None, timeout=None
+        urls, *, dedup_mode="exact", auth=None, timeout=None
     ):
         return [_doc() for _ in urls]
 
@@ -207,10 +207,3 @@ def test_markdown_output_nests_page_headings_under_url_header() -> None:
     assert h1_lines == ["# https://example.com", "# code"] * 2
     assert "## Page\n### Section\n```\n# code\n```" in output
     assert doc.markdown.startswith("# Page")
-
-
-@pytest.mark.asyncio
-async def test_mcp_crawl_rejects_invalid_concurrency() -> None:
-    """A zero/negative concurrency would deadlock the batch semaphore."""
-    with pytest.raises(ValueError, match="concurrency must be >= 1"):
-        await mcp_server.crawl(urls=["https://example.com"], concurrency=0)
