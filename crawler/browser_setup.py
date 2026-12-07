@@ -10,6 +10,10 @@ already present (Docker image, earlier run) it returns in about a second.
 
 Set ``PLAYWRIGHT_AUTO_INSTALL=false`` to disable the automatic download, e.g.
 on machines without internet access where browsers are provisioned separately.
+
+With ``SEARXNCRAWL_CDP_URL`` set, crawls connect to a remote or existing
+Chromium over CDP instead of launching a local browser (see
+:func:`build_browser_config`); the automatic install is skipped in that mode.
 """
 
 from __future__ import annotations
@@ -18,10 +22,14 @@ import asyncio
 import logging
 import os
 import sys
+from typing import Any
+
+from crawl4ai import BrowserConfig
 
 LOGGER = logging.getLogger(__name__)
 
 AUTO_INSTALL_ENV = "PLAYWRIGHT_AUTO_INSTALL"
+CDP_URL_ENV = "SEARXNCRAWL_CDP_URL"
 _FALSY = {"0", "false", "no", "off"}
 
 MANUAL_INSTALL_HINT = (
@@ -43,6 +51,39 @@ class BrowserSetupError(RuntimeError):
 def auto_install_enabled() -> bool:
     """Return whether the automatic Chromium install is enabled."""
     return os.getenv(AUTO_INSTALL_ENV, "true").strip().lower() not in _FALSY
+
+
+def cdp_url_from_env() -> str | None:
+    """Return the remote CDP endpoint from ``SEARXNCRAWL_CDP_URL``, or None.
+
+    Accepts ``http://host:port`` or ``ws://host:port/devtools/browser/<id>``;
+    whitespace-only values count as unset.
+    """
+    return os.getenv(CDP_URL_ENV, "").strip() or None
+
+
+def build_browser_config(
+    storage_state: str | None = None, **extra: Any
+) -> BrowserConfig | None:
+    """Build the Crawl4AI ``BrowserConfig`` shared by page and site crawls.
+
+    With ``SEARXNCRAWL_CDP_URL`` set, crawls connect to that remote or
+    existing Chromium over CDP instead of launching a local browser.
+    ``cdp_cleanup_on_close`` then releases the crawl contexts and the local
+    Playwright client after each crawl without terminating the remote
+    browser, so long-running servers do not accumulate Playwright
+    subprocesses. Returns None when there is nothing to configure, which
+    keeps Crawl4AI's defaults (launching a local browser).
+    """
+    kwargs: dict[str, Any] = {}
+    cdp_url = cdp_url_from_env()
+    if cdp_url:
+        kwargs["cdp_url"] = cdp_url
+        kwargs["cdp_cleanup_on_close"] = True
+    if storage_state:
+        kwargs["storage_state"] = storage_state
+    kwargs.update(extra)
+    return BrowserConfig(**kwargs) if kwargs else None
 
 
 async def _run_install() -> None:
@@ -69,12 +110,17 @@ async def ensure_chromium() -> None:
     """Install Playwright's Chromium once per process if it is missing.
 
     Concurrent callers share one install run. Does nothing when disabled via
-    ``PLAYWRIGHT_AUTO_INSTALL``.
+    ``PLAYWRIGHT_AUTO_INSTALL`` or when ``SEARXNCRAWL_CDP_URL`` selects a
+    remote browser.
 
     Raises:
         BrowserSetupError: If the install command fails or cannot be started.
     """
     global _ensured, _lock, _lock_loop
+    if cdp_url_from_env():
+        # Crawls connect to a remote/existing browser over CDP; there is no
+        # local Chromium to install or check.
+        return
     if _ensured or not auto_install_enabled():
         return
     # Sync wrappers call asyncio.run() repeatedly; a lock is bound to the loop

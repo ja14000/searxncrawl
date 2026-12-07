@@ -107,3 +107,39 @@ async def test_crawl_pages_async_forwards_auth_to_crawl_page(
         str(storage_state),
         str(storage_state),
     ]
+
+
+@pytest.mark.asyncio
+async def test_crawl_page_async_routes_to_remote_cdp(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SEARXNCRAWL_CDP_URL reaches the BrowserConfig instead of a local launch."""
+    captured: dict = {}
+
+    class DummyCrawler:
+        def __init__(self, config=None):
+            captured["config"] = config
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def arun(self, url, config):
+            return [SimpleNamespace(url=url)]
+
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", "http://browser:9222")
+    monkeypatch.setattr(crawler, "AsyncWebCrawler", DummyCrawler)
+    monkeypatch.setattr(
+        crawler,
+        "build_document_from_result",
+        lambda result, *, dedup_mode="exact": SimpleNamespace(
+            status="success", request_url=result.url
+        ),
+    )
+
+    await crawler.crawl_page_async("https://example.com")
+
+    assert captured["config"].cdp_url == "http://browser:9222"
+    assert captured["config"].cdp_cleanup_on_close is True

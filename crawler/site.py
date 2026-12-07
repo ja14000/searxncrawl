@@ -11,12 +11,12 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 import tldextract
-from crawl4ai import AsyncWebCrawler, BrowserConfig
+from crawl4ai import AsyncWebCrawler
 from crawl4ai.deep_crawling.bfs_strategy import FilterChain
 from crawl4ai.deep_crawling.dfs_strategy import DFSDeepCrawlStrategy
 from crawl4ai.deep_crawling.filters import DomainFilter
 
-from .browser_setup import ensure_chromium
+from .browser_setup import build_browser_config, ensure_chromium
 from .builder import build_document_from_result
 from .page_hooks import install_reload_hook
 from .auth import AuthInput, resolve_auth
@@ -131,9 +131,9 @@ async def crawl_site_async(
 
     resolved_auth = resolve_auth(auth)
     effective_timeout = timeout if timeout is not None else DEFAULT_SITE_TIMEOUT
-    browser_cfg = BrowserConfig(
+    browser_cfg = build_browser_config(
+        resolved_auth.storage_state if resolved_auth else None,
         use_persistent_context=False,
-        storage_state=resolved_auth.storage_state if resolved_auth else None,
     )
 
     await ensure_chromium()

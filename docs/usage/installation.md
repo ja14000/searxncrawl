@@ -29,6 +29,7 @@ docker compose up --build
 | `MCP_PORT`                  | `9555`                    | MCP server HTTP port                                          |
 | `LOG_LEVEL`                 | `INFO`                    | MCP server log level (DEBUG, INFO, WARNING, ERROR, CRITICAL) |
 | `PLAYWRIGHT_AUTO_INSTALL`   | `true`                    | Download Playwright's Chromium automatically before the first browser launch if it is missing. Set to `false` where browsers are provisioned separately |
+| `SEARXNCRAWL_CDP_URL`       | (unset)                   | Crawl through a remote or existing Chromium over CDP (e.g. `http://browser:9222`) instead of launching a local browser. Also skips the automatic Chromium download |
 | `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION` | `false` in locked FastMCP 4.1.3 | Set `true` to enable request-time Host/Origin checks |
 | `FASTMCP_HTTP_ALLOWED_HOSTS` | (FastMCP defaults) | JSON list of trusted HTTP Host headers when protection is enabled, for example `["mcp.example.com"]` |
 

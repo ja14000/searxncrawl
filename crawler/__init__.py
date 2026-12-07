@@ -40,7 +40,7 @@ import logging
 import time
 from typing import Any, List, Optional, cast
 
-from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
+from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
 from crawl4ai.models import CrawlResult, CrawlResultContainer
 
 from .builder import build_document_from_result
@@ -52,7 +52,7 @@ from .config import (
 )
 from .document import CrawledDocument, Reference
 from .session_capture import CaptureResult, capture_session, capture_session_async
-from .browser_setup import ensure_chromium
+from .browser_setup import build_browser_config, ensure_chromium
 from .page_hooks import install_reload_hook
 from .site import SiteCrawlResult, crawl_site_async as _crawl_site_async
 
@@ -128,10 +128,8 @@ async def crawl_page_async(
     run_config = config or build_markdown_run_config()
     effective_timeout = timeout if timeout is not None else DEFAULT_PAGE_TIMEOUT
     resolved_auth = resolve_auth(auth)
-    browser_cfg = (
-        BrowserConfig(storage_state=resolved_auth.storage_state)
-        if resolved_auth and resolved_auth.storage_state
-        else None
+    browser_cfg = build_browser_config(
+        resolved_auth.storage_state if resolved_auth else None
     )
 
     await ensure_chromium()

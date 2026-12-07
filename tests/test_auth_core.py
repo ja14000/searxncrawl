@@ -7,6 +7,7 @@ import pytest
 
 import crawler
 import crawler.site as site_module
+from crawler import browser_setup
 from crawler.auth import AuthConfigError, ResolvedAuth, resolve_auth
 
 
@@ -105,7 +106,7 @@ async def test_crawl_page_async_threads_storage_state_to_browser_config(
         async def arun(self, url, config):
             return [SimpleNamespace(url=url)]
 
-    monkeypatch.setattr(crawler, "BrowserConfig", fake_browser_config)
+    monkeypatch.setattr(browser_setup, "BrowserConfig", fake_browser_config)
     monkeypatch.setattr(crawler, "AsyncWebCrawler", DummyCrawler)
     monkeypatch.setattr(
         crawler,
@@ -154,7 +155,7 @@ async def test_crawl_site_async_threads_resolved_storage_state(
         async def arun(self, url, config):
             return []
 
-    monkeypatch.setattr(site_module, "BrowserConfig", fake_browser_config)
+    monkeypatch.setattr(browser_setup, "BrowserConfig", fake_browser_config)
     monkeypatch.setattr(site_module, "AsyncWebCrawler", DummyCrawler)
 
     result = await site_module.crawl_site_async("https://example.com", auth={})

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `SEARXNCRAWL_CDP_URL`: route `crawl`, `crawl_site` and `search` content crawling through a remote or existing Chromium over CDP (e.g. `http://browser:9222`) instead of launching a local Playwright Chromium. The automatic Chromium install is skipped, and each crawl releases its contexts and the local Playwright client without terminating the remote browser.
+
 ## [0.33.2] - 2026-11-05
 
 ### Changed

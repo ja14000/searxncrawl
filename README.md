@@ -222,7 +222,7 @@ Yes. Capture a session once with `crawl-capture`, then pass the saved `storage_s
 <details>
 <summary><b>Why is the first crawl slow?</b></summary>
 
-The first crawl downloads Playwright's Chromium (about 550 MB on disk). Later runs reuse it. Set `PLAYWRIGHT_AUTO_INSTALL=false` where browsers are provisioned separately.
+The first crawl downloads Playwright's Chromium (about 550 MB on disk). Later runs reuse it. Set `PLAYWRIGHT_AUTO_INSTALL=false` where browsers are provisioned separately. To use a browser you already run, set `SEARXNCRAWL_CDP_URL` (e.g. `http://browser:9222`): crawls then connect to it over CDP and no local Chromium is needed.
 </details>
 
 <details>

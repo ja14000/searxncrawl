@@ -163,3 +163,54 @@ async def test_crawl_page_async_ensures_chromium_before_launch(
     await crawler.crawl_page_async("https://example.com")
 
     assert order == ["ensure", "launch"]
+
+
+def test_cdp_url_from_env_reads_and_strips(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CDP_URL", raising=False)
+    assert browser_setup.cdp_url_from_env() is None
+
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", "   ")
+    assert browser_setup.cdp_url_from_env() is None
+
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", " http://browser:9222 ")
+    assert browser_setup.cdp_url_from_env() == "http://browser:9222"
+
+
+def test_build_browser_config_defaults_to_local_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CDP_URL", raising=False)
+    assert browser_setup.build_browser_config() is None
+
+
+def test_build_browser_config_uses_remote_cdp(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", "http://browser:9222")
+
+    config = browser_setup.build_browser_config()
+
+    assert config.cdp_url == "http://browser:9222"
+    assert config.cdp_cleanup_on_close is True
+
+
+def test_build_browser_config_keeps_storage_state_and_extras(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SEARXNCRAWL_CDP_URL", raising=False)
+
+    config = browser_setup.build_browser_config(
+        "/tmp/state.json", use_persistent_context=False
+    )
+
+    assert config.storage_state == "/tmp/state.json"
+    assert config.use_persistent_context is False
+    assert config.cdp_url is None
+
+
+@pytest.mark.asyncio
+async def test_ensure_chromium_skipped_when_cdp_url_set(fake_exec, monkeypatch) -> None:
+    """A remote browser over CDP means there is no local Chromium to install."""
+    monkeypatch.setenv("SEARXNCRAWL_CDP_URL", "http://browser:9222")
+
+    await browser_setup.ensure_chromium()
+
+    assert fake_exec.calls == []

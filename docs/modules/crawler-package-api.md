@@ -97,3 +97,4 @@ Out of scope: CLI argument parsing, MCP tool definitions, and deep crawl strateg
 - **Notes**: Package exports and entrypoints are covered; auth/browser/capture support lists its public types and functions, omitting private helpers.
 - `timeout` is exposed only by async crawl APIs: 30 s per page, 120 s per site by default. Sync wrappers use those defaults.
 - `PLAYWRIGHT_AUTO_INSTALL` defaults to enabled; `0`, `false`, `no` or `off` disable it. Browser install progress goes to stderr. Default download does not install Linux system libraries.
+- `SEARXNCRAWL_CDP_URL` routes page and site crawls to a remote or existing Chromium over CDP (e.g. `http://browser:9222`) instead of launching a local browser; the automatic install is skipped, and each crawl cleans up its contexts and the local Playwright client without terminating the remote browser.
