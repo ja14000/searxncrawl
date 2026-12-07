@@ -34,7 +34,8 @@ COPY crawler /app/crawler
 RUN pip install --no-cache-dir -U pip \
     && pip install --no-cache-dir -e . \
     && pip uninstall -y nltk \
-    && python -m playwright install --with-deps chromium
+    && python -m playwright install --with-deps chromium \
+    && python -m patchright install chromium
 
 # Reap orphaned Chromium children and forward shutdown signals.
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]

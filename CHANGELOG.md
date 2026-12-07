@@ -9,8 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `SEARXNCRAWL_CDP_URL`: route `crawl`, `crawl_site` and `search` content crawling through a remote or existing Chromium over CDP (e.g. `http://browser:9222`) instead of launching a local Playwright Chromium. The automatic Chromium install is skipped, and each crawl releases its contexts and the local Playwright client without terminating the remote browser.
-- `SEARXNCRAWL_STEALTH`: apply playwright-stealth fingerprint patches to every crawled page, with a local or remote browser.
-- `SEARXNCRAWL_UNDETECTED`: crawl through Patchright via crawl4ai's `UndetectedAdapter` (custom crawler strategy), locally or against a remote CDP endpoint. crawl4ai 0.9.x does not combine it with `SEARXNCRAWL_STEALTH`; the stealth flag is then dropped with a warning.
+- `SEARXNCRAWL_STEALTH` (alias: `SEARXNCRAWL_UNDETECTED`): route `crawl`, `crawl_site` and `search` content crawling through Patchright via crawl4ai's `UndetectedAdapter`, replacing the Playwright client with Patchright's driver-level anti-detection patches — locally or against a remote `SEARXNCRAWL_CDP_URL` endpoint. The stealth config also keeps WebGL launch flags enabled for local launches; playwright-stealth is not layered on top, which crawl4ai 0.9.x does not support in undetected mode. Local launches provision Patchright's matching Chromium builds automatically (Patchright pins its own Playwright fork and expects matching browser builds); the Dockerfile provisions both browser sets at build time.
 
 ## [0.33.2] - 2026-11-05
 

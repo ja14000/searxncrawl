@@ -28,10 +28,10 @@ docker compose up --build
 | ----------- | ------------------------- | ------------------------------------------------------------- |
 | `MCP_PORT`                  | `9555`                    | MCP server HTTP port                                          |
 | `LOG_LEVEL`                 | `INFO`                    | MCP server log level (DEBUG, INFO, WARNING, ERROR, CRITICAL) |
-| `PLAYWRIGHT_AUTO_INSTALL`   | `true`                    | Download Playwright's Chromium automatically before the first browser launch if it is missing. Set to `false` where browsers are provisioned separately |
+| `PLAYWRIGHT_AUTO_INSTALL`   | `true`                    | Download Chromium automatically before the first browser launch if it is missing — Patchright's matching builds in stealth/undetected mode, Playwright's otherwise. Set to `false` where browsers are provisioned separately |
 | `SEARXNCRAWL_CDP_URL`       | (unset)                   | Crawl through a remote or existing Chromium over CDP (e.g. `http://browser:9222`) instead of launching a local browser. Also skips the automatic Chromium download |
-| `SEARXNCRAWL_STEALTH`       | (unset)                   | Apply playwright-stealth fingerprint patches to every crawled page; works with a local or remote browser |
-| `SEARXNCRAWL_UNDETECTED`    | (unset)                   | Crawl through Patchright (crawl4ai's undetected browser adapter) instead of plain Playwright; works with a remote browser too. Not combinable with `SEARXNCRAWL_STEALTH` on crawl4ai 0.9.x |
+| `SEARXNCRAWL_STEALTH`       | (unset)                   | Use Patchright (crawl4ai's undetected browser driver) instead of plain Playwright: driver-level anti-detection patches plus WebGL-preserving launch flags; works with a local or remote browser |
+| `SEARXNCRAWL_UNDETECTED`    | (unset)                   | Alias for `SEARXNCRAWL_STEALTH`: also routes crawls through Patchright |
 | `FASTMCP_HTTP_HOST_ORIGIN_PROTECTION` | `false` in locked FastMCP 4.1.3 | Set `true` to enable request-time Host/Origin checks |
 | `FASTMCP_HTTP_ALLOWED_HOSTS` | (FastMCP defaults) | JSON list of trusted HTTP Host headers when protection is enabled, for example `["mcp.example.com"]` |
 

@@ -222,10 +222,18 @@ def test_stealth_and_undetected_env_flags(monkeypatch: pytest.MonkeyPatch) -> No
     assert browser_setup.stealth_enabled() is False
     assert browser_setup.undetected_enabled() is False
 
+    # Stealth is the fork's switch for Patchright, so it enables undetected too.
     monkeypatch.setenv("SEARXNCRAWL_STEALTH", " true ")
-    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "0")
     assert browser_setup.stealth_enabled() is True
+    assert browser_setup.undetected_enabled() is True
+
+    monkeypatch.delenv("SEARXNCRAWL_STEALTH")
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "0")
     assert browser_setup.undetected_enabled() is False
+
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "true")
+    assert browser_setup.undetected_enabled() is True
+    assert browser_setup.stealth_enabled() is False
 
 
 def test_build_browser_config_stealth_flag(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -251,17 +259,48 @@ def test_build_crawler_kwargs_undetected(
 ) -> None:
     from crawl4ai import UndetectedAdapter
 
-    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "true")
-    # crawl4ai 0.9.x ignores stealth with the undetected adapter; the flag is
-    # dropped instead of silently doing nothing.
+    # Stealth alone selects Patchright, the fork's stealth switch.
     monkeypatch.setenv("SEARXNCRAWL_STEALTH", "true")
     monkeypatch.setenv("CRAWL4_AI_BASE_DIRECTORY", str(tmp_path))
 
-    kwargs = browser_setup.build_crawler_kwargs(None)
+    cfg = browser_setup.build_browser_config()
+    kwargs = browser_setup.build_crawler_kwargs(cfg)
 
     strategy = kwargs["crawler_strategy"]
     assert isinstance(strategy.adapter, UndetectedAdapter)
     assert strategy.browser_manager.use_undetected is True
-    assert kwargs["config"].enable_stealth is False
-    assert kwargs["config"] is strategy.browser_config
+    # The stealth config survives: crawl4ai keeps WebGL launch flags on.
+    assert kwargs["config"] is cfg
+    assert kwargs["config"].enable_stealth is True
     assert kwargs["logger"] is not None
+
+
+@pytest.mark.asyncio
+async def test_undetected_mode_installs_patchright_browsers(
+    fake_exec, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Patchright pins its own Playwright fork and expects matching builds."""
+    monkeypatch.setenv("SEARXNCRAWL_STEALTH", "true")
+
+    await browser_setup.ensure_chromium()
+
+    assert fake_exec.calls[0]["args"] == (
+        sys.executable,
+        "-m",
+        "patchright",
+        "install",
+        "chromium",
+    )
+
+
+@pytest.mark.asyncio
+async def test_failed_install_hint_matches_active_driver(
+    fake_exec, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SEARXNCRAWL_UNDETECTED", "true")
+    fake_exec.state["returncode"] = 1
+
+    with pytest.raises(browser_setup.BrowserSetupError) as excinfo:
+        await browser_setup.ensure_chromium()
+
+    assert "patchright install chromium" in str(excinfo.value)

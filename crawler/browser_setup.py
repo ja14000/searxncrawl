@@ -4,7 +4,8 @@
 browser binaries. Without them every crawl fails with Playwright's
 "please run playwright install" message. To make zero-setup runs such as
 ``uvx --from searxncrawl crawl-mcp`` work, :func:`ensure_chromium` runs
-``python -m playwright install chromium`` once per process before the first
+``python -m playwright install chromium`` — or Patchright's matching
+installer in stealth/undetected mode — once per process before the first
 browser launch. The command is idempotent: if the matching Chromium build is
 already present (Docker image, earlier run) it returns in about a second.
 
@@ -37,12 +38,25 @@ STEALTH_ENV = "SEARXNCRAWL_STEALTH"
 UNDETECTED_ENV = "SEARXNCRAWL_UNDETECTED"
 _FALSY = {"0", "false", "no", "off"}
 
-MANUAL_INSTALL_HINT = (
-    "Install it manually with 'python -m playwright install chromium' in the "
-    "environment that runs searxNcrawl (with uvx: "
-    "'uvx --from searxncrawl playwright install chromium'). "
-    "On Linux, add '--with-deps' to also install the required system libraries."
-)
+def _install_module() -> str:
+    """Return the browser installer matching the driver that will launch.
+
+    Patchright is a Playwright fork that pins its own driver version and
+    expects the matching browser builds, so stealth/undetected mode must
+    provision with Patchright's installer instead of Playwright's.
+    """
+    return "patchright" if undetected_enabled() else "playwright"
+
+
+def manual_install_hint() -> str:
+    """Return the manual-install hint for the active browser installer."""
+    module = _install_module()
+    return (
+        f"Install it manually with 'python -m {module} install chromium' in the "
+        f"environment that runs searxNcrawl (with uvx: "
+        f"'uvx --from searxncrawl {module} install chromium'). "
+        "On Linux, add '--with-deps' to also install the required system libraries."
+    )
 
 _lock: asyncio.Lock | None = None
 _lock_loop: asyncio.AbstractEventLoop | None = None
@@ -79,8 +93,13 @@ def stealth_enabled() -> bool:
 
 
 def undetected_enabled() -> bool:
-    """Whether ``SEARXNCRAWL_UNDETECTED`` switches crawls to Patchright."""
-    return _env_flag(UNDETECTED_ENV)
+    """Whether crawls use the Patchright driver instead of Playwright.
+
+    ``SEARXNCRAWL_UNDETECTED`` or ``SEARXNCRAWL_STEALTH`` both select it: in
+    this fork, stealth means Patchright's driver-level evasion, which
+    crawl4ai 0.9.x does not combine with playwright-stealth.
+    """
+    return _env_flag(UNDETECTED_ENV) or _env_flag(STEALTH_ENV)
 
 
 def build_browser_config(
@@ -93,10 +112,11 @@ def build_browser_config(
     ``cdp_cleanup_on_close`` then releases the crawl contexts and the local
     Playwright client after each crawl without terminating the remote
     browser, so long-running servers do not accumulate Playwright
-    subprocesses. ``SEARXNCRAWL_STEALTH`` enables playwright-stealth
-    fingerprint patches on every page. Returns None when there is nothing
-    to configure, which keeps Crawl4AI's defaults (launching a local
-    browser).
+    subprocesses. ``SEARXNCRAWL_STEALTH`` keeps WebGL launch flags enabled
+    for local launches (disabled-GPU flags are a headless fingerprint) and,
+    with :func:`build_crawler_kwargs`, routes crawls through Patchright.
+    Returns None when there is nothing to configure, which keeps Crawl4AI's
+    defaults (launching a local browser).
     """
     kwargs: dict[str, Any] = {}
     cdp_url = cdp_url_from_env()
@@ -114,26 +134,19 @@ def build_browser_config(
 def build_crawler_kwargs(browser_cfg: BrowserConfig | None) -> dict[str, Any]:
     """Build the Crawl4AI ``AsyncWebCrawler`` keyword arguments for one crawl.
 
-    Plain mode forwards the browser config untouched. With
-    ``SEARXNCRAWL_UNDETECTED`` set, injects crawl4ai's ``UndetectedAdapter``
-    (Patchright-based) through a custom crawler strategy — the pattern
-    documented at https://docs.crawl4ai.com/advanced/undetected-browser/ —
-    which also works with a remote ``SEARXNCRAWL_CDP_URL`` endpoint. Crawl4AI
-    0.9.x does not combine the undetected adapter with playwright-stealth, so
-    an enabled stealth flag is dropped with a warning in that mode.
+    Plain mode forwards the browser config untouched. ``SEARXNCRAWL_UNDETECTED``
+    or ``SEARXNCRAWL_STEALTH`` inject crawl4ai's ``UndetectedAdapter`` through
+    a custom crawler strategy — the pattern documented at
+    https://docs.crawl4ai.com/advanced/undetected-browser/ — replacing the
+    Playwright client with Patchright; it also works with a remote
+    ``SEARXNCRAWL_CDP_URL`` endpoint. Playwright-stealth is not layered on
+    top (crawl4ai 0.9.x skips it in undetected mode); a stealth config still
+    keeps WebGL launch flags enabled for local launches.
     """
     if not undetected_enabled():
         return {} if browser_cfg is None else {"config": browser_cfg}
 
     config = browser_cfg or BrowserConfig()
-    if config.enable_stealth:
-        LOGGER.warning(
-            "%s is ignored while %s is set; crawl4ai does not combine the "
-            "undetected adapter with stealth mode.",
-            STEALTH_ENV,
-            UNDETECTED_ENV,
-        )
-        config.enable_stealth = False
 
     # Mirror AsyncWebCrawler's own logger setup so browser logs keep going to
     # the same file with the same verbosity as the plain-playwright path.
@@ -159,7 +172,7 @@ async def _run_install() -> None:
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
-        "playwright",
+        _install_module(),
         "install",
         "chromium",
         stdout=sys.stderr,
@@ -169,14 +182,16 @@ async def _run_install() -> None:
     if returncode != 0:
         raise BrowserSetupError(
             f"Automatic Chromium install failed (exit code {returncode}). "
-            + MANUAL_INSTALL_HINT
+            + manual_install_hint()
         )
 
 
 async def ensure_chromium() -> None:
-    """Install Playwright's Chromium once per process if it is missing.
+    """Install the active driver's Chromium once per process if it is missing.
 
-    Concurrent callers share one install run. Does nothing when disabled via
+    Uses Patchright's installer in stealth/undetected mode (its driver expects
+    its fork's matching browser builds) and Playwright's otherwise. Concurrent
+    callers share one install run. Does nothing when disabled via
     ``PLAYWRIGHT_AUTO_INSTALL`` or when ``SEARXNCRAWL_CDP_URL`` selects a
     remote browser.
 
@@ -204,6 +219,7 @@ async def ensure_chromium() -> None:
             await _run_install()
         except OSError as exc:
             raise BrowserSetupError(
-                f"Could not start the Chromium install: {exc}. " + MANUAL_INSTALL_HINT
+                f"Could not start the Chromium install: {exc}. "
+                + manual_install_hint()
             ) from exc
         _ensured = True
